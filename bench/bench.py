@@ -477,6 +477,8 @@ def _call_fetch_raw(client: Any) -> list:
         raise BenchUnavailable(
             "client has no fetch_raw() method\n" + EXPECTED_INTERFACE)
     rows = fn()
+    if isinstance(rows, tuple) and rows and isinstance(rows[0], list):
+        rows = rows[0]  # RawResult(rows, stats)
     if isinstance(rows, dict) and "rows" in rows:
         rows = rows["rows"]
     if not isinstance(rows, list):
@@ -485,7 +487,10 @@ def _call_fetch_raw(client: Any) -> list:
 
 
 def _call_run_function(core: Core, source: str, rows: list, args: dict) -> Any:
-    value, _stats = _split_value_stats(core.run_function(source, rows, args))
+    result = core.run_function(source, rows, args)
+    if hasattr(result, "value"):  # SandboxResult(value, steps, duration_ms)
+        return result.value
+    value, _stats = _split_value_stats(result)
     return value
 
 
@@ -504,10 +509,10 @@ def _frame_bytes(message: dict[str, Any]) -> int:
 
 def teleport_bytes(stats: dict, source: str, args: dict, value: Any) -> dict[str, Any]:
     up = next((stats[k] for k in
-               ("bytes_up", "request_bytes", "bytes_in", "sent_bytes")
+               ("bytes_up", "request_bytes", "bytes_out", "sent_bytes")
                if isinstance(stats.get(k), (int, float))), None)
     down = next((stats[k] for k in
-                 ("bytes_down", "response_bytes", "bytes_out", "received_bytes")
+                 ("bytes_down", "response_bytes", "bytes_in", "received_bytes")
                  if isinstance(stats.get(k), (int, float))), None)
     if up is not None and down is not None:
         return {"bytes_up": int(up), "bytes_down": int(down),

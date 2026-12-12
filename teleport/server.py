@@ -211,6 +211,12 @@ class TeleportServer(socketserver.ThreadingTCPServer):
         self.stop()
 
 
+def serve(port: int = 8765, dataset_size: int = 10_000,
+          host: str = "127.0.0.1", seed: int = 42) -> TeleportServer:
+    """Start a server in a background thread; use as context manager."""
+    return TeleportServer(host, port, size=dataset_size, seed=seed).start()
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Teleport RPC server")
     parser.add_argument("--host", default="127.0.0.1")

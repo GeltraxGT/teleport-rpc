@@ -172,7 +172,7 @@ class WorkloadSourceTests(unittest.TestCase):
 class ByteAccountingTests(unittest.TestCase):
     def test_teleport_bytes_from_server_stats(self):
         out = bench.teleport_bytes(
-            {"bytes_in": 300, "bytes_out": 50}, "src", {}, 1)
+            {"bytes_out": 300, "bytes_in": 50}, "src", {}, 1)  # client perspective
         self.assertEqual(out["bytes_up"], 300)
         self.assertEqual(out["bytes_down"], 50)
         self.assertEqual(out["bytes_total"], 350)

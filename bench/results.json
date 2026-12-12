@@ -1,0 +1,662 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-12T14:57:57.128361+00:00",
+  "environment": {
+    "python": "3.12.3",
+    "platform": "Linux-7.0.0-56-generic-x86_64-with-glibc2.39",
+    "host": "127.0.0.1"
+  },
+  "methodology": {
+    "transport": "TCP localhost, one reused connection per dataset size; connect + HELLO excluded from timings",
+    "teleport_timing": "client.teleport(source, args) round trip",
+    "fetch_raw_timing": "client.fetch_raw() + local sandbox.run_function(source, rows, args); fetch-only and local-compute medians also reported separately",
+    "latency": "median of repetitions (min/max/mean also recorded); one untimed warmup per workload, which doubles as the teleport-vs-local correctness check",
+    "bytes": "teleport from server stats when provided (bytes_in=client->server, bytes_out=server->client), else estimated contract frame (4-byte BE length + compact JSON); fetch-raw always estimated-frame because fetch_raw() returns rows only. Each figure carries bytes_source saying which.",
+    "args": "filter-count args chosen from one untimed discovery fetch per size (most common region, ~75th-percentile units) so selectivity is meaningful for any dataset generator",
+    "repetitions": {
+      "1000": 15,
+      "10000": 9,
+      "100000": 5
+    }
+  },
+  "caveats": [
+    "Localhost: latency excludes real network RTT and bandwidth, which is exactly where teleport wins; byte counts are the portable result, latency ratios are a lower bound.",
+    "Fetch-raw baseline is naive JSON of every row. Columnar encoding, compression, projection, or server-side filtering (i.e. a query API) would shrink its bytes a lot; teleport's advantage is against shipping the dataset, not against a good query engine.",
+    "Compute is the same interpreter on the same CPU both ways; teleport does not make the function faster, it avoids moving the data and re-parsing it client-side.",
+    "Results are small by construction. A function returning most of the dataset gains nothing and pays source upload.",
+    "One client, no concurrency, no TLS/auth, warm caches, dataset resident in server memory."
+  ],
+  "interface_notes": [],
+  "sizes": [
+    {
+      "dataset_size": 1000,
+      "actual_rows": 1000,
+      "hello": {
+        "type": "HELLO_ACK",
+        "protocol": 1,
+        "dataset": {
+          "rows": 1000,
+          "fields": [
+            "id",
+            "region",
+            "product",
+            "units",
+            "price_cents",
+            "ts"
+          ],
+          "regions": [
+            "north",
+            "south",
+            "east",
+            "west",
+            "central"
+          ],
+          "products": [
+            "doohickey",
+            "gadget",
+            "gizmo",
+            "thingamajig",
+            "whatsit",
+            "widget"
+          ],
+          "seed": 42
+        },
+        "limits": {
+          "step_budget": 2000000,
+          "deadline_seconds": 2.0,
+          "result_bytes": 1048576,
+          "source_bytes": 65536,
+          "max_depth": 64
+        }
+      },
+      "workloads": [
+        {
+          "name": "filter-count",
+          "description": "Count rows in one region at/above a units threshold. Tiny result, full scan: teleport's best case.",
+          "args": {
+            "region": "central",
+            "min_units": 39
+          },
+          "source_bytes": 190,
+          "result": 60,
+          "results_match": true,
+          "teleport": {
+            "repetitions": 15,
+            "median_ms": 4.938660000334494,
+            "min_ms": 4.537628999969456,
+            "max_ms": 11.538568000105442,
+            "mean_ms": 5.626456333205472,
+            "bytes_up": 287,
+            "bytes_down": 83,
+            "bytes_total": 370,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 15,
+            "median_ms": 10.633523000251444,
+            "min_ms": 7.164234999436303,
+            "max_ms": 14.259776000471902,
+            "mean_ms": 9.778567466734481,
+            "bytes_up": 31,
+            "bytes_down": 93959,
+            "bytes_total": 93990,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 4.006914000456163,
+            "local_compute_median_ms": 6.599387999813189
+          },
+          "speedup_median": 2.153119064590646,
+          "byte_reduction_ratio": 254.02702702702703
+        },
+        {
+          "name": "group-by-sum",
+          "description": "Revenue (units * price_cents) summed per region. Small dict result.",
+          "args": {},
+          "source_bytes": 159,
+          "result": {
+            "north": 17492242,
+            "south": 16513932,
+            "central": 19247784,
+            "east": 19197621,
+            "west": 16501297
+          },
+          "results_match": true,
+          "teleport": {
+            "repetitions": 15,
+            "median_ms": 9.088797999538656,
+            "min_ms": 8.801556999969762,
+            "max_ms": 13.869290999537043,
+            "mean_ms": 9.67108779999156,
+            "bytes_up": 224,
+            "bytes_down": 167,
+            "bytes_total": 391,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 15,
+            "median_ms": 11.72014100029628,
+            "min_ms": 11.362144000486296,
+            "max_ms": 15.327676000197243,
+            "mean_ms": 12.14269033328795,
+            "bytes_up": 31,
+            "bytes_down": 93959,
+            "bytes_total": 93990,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 3.0878259995006374,
+            "local_compute_median_ms": 8.582910000768607
+          },
+          "speedup_median": 1.2895149612623353,
+          "byte_reduction_ratio": 240.383631713555
+        },
+        {
+          "name": "top-k",
+          "description": "Ids of the k highest-revenue rows. Builds and sorts one tuple per row server-side; returns k ids.",
+          "args": {
+            "k": 10
+          },
+          "source_bytes": 220,
+          "result": [
+            801,
+            156,
+            513,
+            910,
+            602,
+            805,
+            672,
+            684,
+            136,
+            369
+          ],
+          "results_match": true,
+          "teleport": {
+            "repetitions": 15,
+            "median_ms": 9.733273999700032,
+            "min_ms": 9.359243000290007,
+            "max_ms": 10.279673000695766,
+            "mean_ms": 9.782886800106402,
+            "bytes_up": 294,
+            "bytes_down": 122,
+            "bytes_total": 416,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 15,
+            "median_ms": 12.472628000068653,
+            "min_ms": 11.961162000261538,
+            "max_ms": 14.362959999743907,
+            "mean_ms": 12.554516200058666,
+            "bytes_up": 31,
+            "bytes_down": 93959,
+            "bytes_total": 93990,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 3.2582009998805006,
+            "local_compute_median_ms": 8.994096000606078
+          },
+          "speedup_median": 1.281442195139379,
+          "byte_reduction_ratio": 225.9375
+        },
+        {
+          "name": "aggregate",
+          "description": "Percentile-ish aggregate over per-row revenue: count, total, mean, p50/p90/p99, max.",
+          "args": {},
+          "source_bytes": 404,
+          "result": {
+            "count": 1000,
+            "total": 88952876,
+            "mean": 88952.876,
+            "p50": 39452,
+            "p90": 249700,
+            "p99": 498048,
+            "max": 577300
+          },
+          "results_match": true,
+          "teleport": {
+            "repetitions": 15,
+            "median_ms": 6.210344999999506,
+            "min_ms": 5.803825999464607,
+            "max_ms": 6.730854999659641,
+            "mean_ms": 6.23645433333877,
+            "bytes_up": 492,
+            "bytes_down": 181,
+            "bytes_total": 673,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 15,
+            "median_ms": 9.101165999709337,
+            "min_ms": 8.613426000010804,
+            "max_ms": 9.798010999475082,
+            "mean_ms": 9.08715226669301,
+            "bytes_up": 31,
+            "bytes_down": 93959,
+            "bytes_total": 93990,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 3.4257229999639094,
+            "local_compute_median_ms": 5.671618000633316
+          },
+          "speedup_median": 1.465484767707762,
+          "byte_reduction_ratio": 139.65824665676078
+        }
+      ]
+    },
+    {
+      "dataset_size": 10000,
+      "actual_rows": 10000,
+      "hello": {
+        "type": "HELLO_ACK",
+        "protocol": 1,
+        "dataset": {
+          "rows": 10000,
+          "fields": [
+            "id",
+            "region",
+            "product",
+            "units",
+            "price_cents",
+            "ts"
+          ],
+          "regions": [
+            "north",
+            "south",
+            "east",
+            "west",
+            "central"
+          ],
+          "products": [
+            "doohickey",
+            "gadget",
+            "gizmo",
+            "thingamajig",
+            "whatsit",
+            "widget"
+          ],
+          "seed": 42
+        },
+        "limits": {
+          "step_budget": 2000000,
+          "deadline_seconds": 2.0,
+          "result_bytes": 1048576,
+          "source_bytes": 65536,
+          "max_depth": 64
+        }
+      },
+      "workloads": [
+        {
+          "name": "filter-count",
+          "description": "Count rows in one region at/above a units threshold. Tiny result, full scan: teleport's best case.",
+          "args": {
+            "region": "south",
+            "min_units": 38
+          },
+          "source_bytes": 190,
+          "result": 512,
+          "results_match": true,
+          "teleport": {
+            "repetitions": 9,
+            "median_ms": 39.92296799970063,
+            "min_ms": 38.56219000044803,
+            "max_ms": 64.76216499959264,
+            "mean_ms": 42.861810333306494,
+            "bytes_up": 285,
+            "bytes_down": 86,
+            "bytes_total": 371,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 9,
+            "median_ms": 76.80732400058332,
+            "min_ms": 68.97702099922753,
+            "max_ms": 90.50412499982485,
+            "mean_ms": 76.4277122221352,
+            "bytes_up": 31,
+            "bytes_down": 948254,
+            "bytes_total": 948285,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 33.45386500041059,
+            "local_compute_median_ms": 39.33956400032912
+          },
+          "speedup_median": 1.923888123777753,
+          "byte_reduction_ratio": 2556.024258760108
+        },
+        {
+          "name": "group-by-sum",
+          "description": "Revenue (units * price_cents) summed per region. Small dict result.",
+          "args": {},
+          "source_bytes": 159,
+          "result": {
+            "north": 161119461,
+            "south": 158150669,
+            "central": 171942595,
+            "east": 178420205,
+            "west": 175257688
+          },
+          "results_match": true,
+          "teleport": {
+            "repetitions": 9,
+            "median_ms": 89.7495440003695,
+            "min_ms": 83.17081699988194,
+            "max_ms": 117.27306500051782,
+            "mean_ms": 94.23006022219245,
+            "bytes_up": 224,
+            "bytes_down": 174,
+            "bytes_total": 398,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 9,
+            "median_ms": 113.51017600009072,
+            "min_ms": 112.76324699974793,
+            "max_ms": 151.70754900009342,
+            "mean_ms": 119.09568522231793,
+            "bytes_up": 31,
+            "bytes_down": 948254,
+            "bytes_total": 948285,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 30.221412000173586,
+            "local_compute_median_ms": 84.32804200037936
+          },
+          "speedup_median": 1.264743762927903,
+          "byte_reduction_ratio": 2382.6256281407036
+        },
+        {
+          "name": "top-k",
+          "description": "Ids of the k highest-revenue rows. Builds and sorts one tuple per row server-side; returns k ids.",
+          "args": {
+            "k": 10
+          },
+          "source_bytes": 220,
+          "result": [
+            9456,
+            9174,
+            8279,
+            6640,
+            1425,
+            801,
+            3527,
+            6781,
+            2316,
+            6826
+          ],
+          "results_match": true,
+          "teleport": {
+            "repetitions": 9,
+            "median_ms": 92.58499299994583,
+            "min_ms": 86.40508400003455,
+            "max_ms": 108.45976899963716,
+            "mean_ms": 92.83455388877984,
+            "bytes_up": 294,
+            "bytes_down": 133,
+            "bytes_total": 427,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 9,
+            "median_ms": 117.5217669997437,
+            "min_ms": 113.27703700044367,
+            "max_ms": 122.5135759996192,
+            "mean_ms": 118.4482727777423,
+            "bytes_up": 31,
+            "bytes_down": 948254,
+            "bytes_total": 948285,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 30.26434599996719,
+            "local_compute_median_ms": 86.78069699999469
+          },
+          "speedup_median": 1.2693392653797844,
+          "byte_reduction_ratio": 2220.807962529274
+        },
+        {
+          "name": "aggregate",
+          "description": "Percentile-ish aggregate over per-row revenue: count, total, mean, p50/p90/p99, max.",
+          "args": {},
+          "source_bytes": 404,
+          "result": {
+            "count": 10000,
+            "total": 844890618,
+            "mean": 84489.0618,
+            "p50": 36995,
+            "p90": 236670,
+            "p99": 492954,
+            "max": 597250
+          },
+          "results_match": true,
+          "teleport": {
+            "repetitions": 9,
+            "median_ms": 65.56470800023817,
+            "min_ms": 51.76005300018005,
+            "max_ms": 104.53690200029087,
+            "mean_ms": 69.1119794446422,
+            "bytes_up": 491,
+            "bytes_down": 185,
+            "bytes_total": 676,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 9,
+            "median_ms": 82.78920600059791,
+            "min_ms": 79.14782999978343,
+            "max_ms": 118.28455999966536,
+            "mean_ms": 90.35215777789239,
+            "bytes_up": 31,
+            "bytes_down": 948254,
+            "bytes_total": 948285,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 29.318509000404447,
+            "local_compute_median_ms": 51.95473599997058
+          },
+          "speedup_median": 1.2627099018010906,
+          "byte_reduction_ratio": 1402.7884615384614
+        }
+      ]
+    },
+    {
+      "dataset_size": 100000,
+      "actual_rows": 100000,
+      "hello": {
+        "type": "HELLO_ACK",
+        "protocol": 1,
+        "dataset": {
+          "rows": 100000,
+          "fields": [
+            "id",
+            "region",
+            "product",
+            "units",
+            "price_cents",
+            "ts"
+          ],
+          "regions": [
+            "north",
+            "south",
+            "east",
+            "west",
+            "central"
+          ],
+          "products": [
+            "doohickey",
+            "gadget",
+            "gizmo",
+            "thingamajig",
+            "whatsit",
+            "widget"
+          ],
+          "seed": 42
+        },
+        "limits": {
+          "step_budget": 2000000,
+          "deadline_seconds": 2.0,
+          "result_bytes": 1048576,
+          "source_bytes": 65536,
+          "max_depth": 64
+        }
+      },
+      "workloads": [
+        {
+          "name": "filter-count",
+          "description": "Count rows in one region at/above a units threshold. Tiny result, full scan: teleport's best case.",
+          "args": {
+            "region": "central",
+            "min_units": 38
+          },
+          "source_bytes": 190,
+          "result": 5341,
+          "results_match": true,
+          "teleport": {
+            "repetitions": 5,
+            "median_ms": 402.4881920004191,
+            "min_ms": 383.7512370000695,
+            "max_ms": 419.44696199971077,
+            "mean_ms": 400.76760560023104,
+            "bytes_up": 286,
+            "bytes_down": 88,
+            "bytes_total": 374,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 5,
+            "median_ms": 790.4480659999535,
+            "min_ms": 766.2381810005172,
+            "max_ms": 828.0309469992062,
+            "mean_ms": 797.7726421997431,
+            "bytes_up": 31,
+            "bytes_down": 9578705,
+            "bytes_total": 9578736,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 400.3343150006913,
+            "local_compute_median_ms": 390.11375099926227
+          },
+          "speedup_median": 1.9639037410546705,
+          "byte_reduction_ratio": 25611.5935828877
+        },
+        {
+          "name": "group-by-sum",
+          "description": "Revenue (units * price_cents) summed per region. Small dict result.",
+          "args": {},
+          "source_bytes": 159,
+          "result": {
+            "north": 1705030048,
+            "south": 1675945353,
+            "central": 1709612888,
+            "east": 1698104373,
+            "west": 1688686346
+          },
+          "results_match": true,
+          "teleport": {
+            "repetitions": 5,
+            "median_ms": 826.8572079996375,
+            "min_ms": 809.0337429994179,
+            "max_ms": 853.8605580006333,
+            "mean_ms": 830.2901839999322,
+            "bytes_up": 224,
+            "bytes_down": 181,
+            "bytes_total": 405,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 5,
+            "median_ms": 1257.2940870004459,
+            "min_ms": 1213.257775000784,
+            "max_ms": 1390.8656720004728,
+            "mean_ms": 1286.500832400452,
+            "bytes_up": 31,
+            "bytes_down": 9578705,
+            "bytes_total": 9578736,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 404.91764200032776,
+            "local_compute_median_ms": 852.3764450001181
+          },
+          "speedup_median": 1.5205697850081474,
+          "byte_reduction_ratio": 23651.2
+        },
+        {
+          "name": "top-k",
+          "description": "Ids of the k highest-revenue rows. Builds and sorts one tuple per row server-side; returns k ids.",
+          "args": {
+            "k": 10
+          },
+          "source_bytes": 220,
+          "result": [
+            98247,
+            87285,
+            9456,
+            67100,
+            9174,
+            78609,
+            52989,
+            89613,
+            94355,
+            78929
+          ],
+          "results_match": true,
+          "teleport": {
+            "repetitions": 5,
+            "median_ms": 982.1449009996286,
+            "min_ms": 948.920779999753,
+            "max_ms": 1009.6588959995643,
+            "mean_ms": 979.0684595996936,
+            "bytes_up": 294,
+            "bytes_down": 144,
+            "bytes_total": 438,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 5,
+            "median_ms": 1379.5386199999484,
+            "min_ms": 1264.3654020002941,
+            "max_ms": 1500.2640269995027,
+            "mean_ms": 1379.4750948,
+            "bytes_up": 31,
+            "bytes_down": 9578705,
+            "bytes_total": 9578736,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 392.8328949996285,
+            "local_compute_median_ms": 969.4066450001628
+          },
+          "speedup_median": 1.4046182173280664,
+          "byte_reduction_ratio": 21869.260273972603
+        },
+        {
+          "name": "aggregate",
+          "description": "Percentile-ish aggregate over per-row revenue: count, total, mean, p50/p90/p99, max.",
+          "args": {},
+          "source_bytes": 404,
+          "result": {
+            "count": 100000,
+            "total": 8477379008,
+            "mean": 84773.79008,
+            "p50": 37835,
+            "p90": 236800,
+            "p99": 489486,
+            "max": 598600
+          },
+          "results_match": true,
+          "teleport": {
+            "repetitions": 5,
+            "median_ms": 525.0214769994273,
+            "min_ms": 512.4465860008058,
+            "max_ms": 677.6922990002276,
+            "mean_ms": 557.9654384000605,
+            "bytes_up": 491,
+            "bytes_down": 190,
+            "bytes_total": 681,
+            "bytes_source": "server-stats"
+          },
+          "fetch_raw": {
+            "repetitions": 5,
+            "median_ms": 935.4456500004744,
+            "min_ms": 863.4866219999822,
+            "max_ms": 1026.0264509997796,
+            "mean_ms": 940.0277558001108,
+            "bytes_up": 31,
+            "bytes_down": 9578705,
+            "bytes_total": 9578736,
+            "bytes_source": "estimated-frame",
+            "fetch_only_median_ms": 384.9453060001906,
+            "local_compute_median_ms": 557.546031000129
+          },
+          "speedup_median": 1.7817283501366077,
+          "byte_reduction_ratio": 14065.691629955947
+        }
+      ]
+    }
+  ]
+}
