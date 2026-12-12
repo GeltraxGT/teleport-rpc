@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teleport RPC — code moves to the data</title>
+<meta name="description" content="Ship a small sandboxed function to the server; it runs next to the dataset and only the result returns.">
+<link rel="stylesheet" href="teleport.css">
+</head>
+<body>
+<div id="loading" role="status" aria-label="Loading the Teleport RPC demo">
+  <div class="loading-card">
+    <p class="loading-mark" aria-hidden="true">ƒ&nbsp;→&nbsp;▦</p>
+    <p class="loading-title">Teleport RPC</p>
+    <p class="loading-sub">Warming up the dataset…</p>
+    <div class="loading-bar" aria-hidden="true"><span></span></div>
+  </div>
+</div>
+<noscript>
+  <style>#loading{display:none}</style>
+  <p class="noscript">This demo needs JavaScript to animate the function&rsquo;s trip.
+  The idea in one line: ship a small sandboxed function to the server, run it next
+  to the dataset, and return only the result — instead of downloading every row.</p>
+</noscript>
+
+<header class="masthead">
+  <p class="kicker">Teleport RPC</p>
+  <h1>Code moves to the data.<br>Not data to code.</h1>
+  <p class="lede">Pick a function, watch it travel to the server, run beside
+  <span id="lede-rows">10,000</span> sales rows it never downloads, and come back
+  as a few dozen bytes of result.</p>
+</header>
+
+<main id="app" aria-busy="true">
+  <section class="stage" aria-label="Function travelling to the dataset">
+    <article class="panel panel-client" aria-labelledby="client-heading">
+      <header>
+        <h2 id="client-heading">Client</h2>
+        <span class="panel-tag">your machine</span>
+      </header>
+
+      <fieldset class="presets">
+        <legend>Example function</legend>
+        <label><input type="radio" name="preset" value="filter" checked> Filter + count</label>
+        <label><input type="radio" name="preset" value="group"> Group-by sum</label>
+        <label><input type="radio" name="preset" value="topk"> Top-k</label>
+      </fieldset>
+
+      <label class="code-label" for="source">Function source
+        <span class="code-hint">(editable — byte count updates live)</span>
+      </label>
+      <textarea id="source" rows="11" spellcheck="false"
+        aria-describedby="source-note"></textarea>
+      <p id="source-note" class="note">Runs in a sandboxed interpreter on the
+      server. This static page simulates the preset&rsquo;s result locally;
+      edited source is counted by bytes but not executed here.</p>
+
+      <div class="controls">
+        <label for="size">Dataset size
+          <select id="size">
+            <option value="1000">1,000 rows</option>
+            <option value="10000" selected>10,000 rows</option>
+            <option value="100000">100,000 rows</option>
+          </select>
+        </label>
+        <button id="run" type="button">Teleport ƒ&nbsp;→</button>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite">Ready.</p>
+    </article>
+
+    <div class="track" aria-hidden="true">
+      <div class="track-line"></div>
+      <div id="packet" class="packet" hidden><span id="packet-label">ƒ</span></div>
+    </div>
+
+    <article class="panel panel-server" aria-labelledby="server-heading">
+      <header>
+        <h2 id="server-heading">Server</h2>
+        <span class="panel-tag">dataset lives here</span>
+      </header>
+      <div id="dataset" class="dataset" role="img"
+        aria-label="Visual sample of the sales dataset held on the server"></div>
+      <p class="dataset-meta"><span id="dataset-rows">10,000</span> rows ·
+        {id, region, product, units, price_cents, ts} ·
+        <span id="dataset-bytes">—</span> as JSON</p>
+      <h3>Result</h3>
+      <pre id="result" class="result" aria-live="polite">Nothing teleported yet.
+Press “Teleport ƒ →” and only the answer comes back.</pre>
+    </article>
+  </section>
+
+  <section class="counters" aria-labelledby="counters-heading">
+    <h2 id="counters-heading">Bytes on the wire</h2>
+    <p id="bench-source" class="note">Counting…</p>
+    <div class="counter-grid">
+      <article class="counter counter-teleport">
+        <h3>Teleport</h3>
+        <p class="counter-total"><span id="tp-total">0</span> <small>bytes total</small></p>
+        <dl>
+          <div><dt>ƒ source + args ↑</dt><dd id="tp-up">0 B</dd></div>
+          <div><dt>result ↓</dt><dd id="tp-down">0 B</dd></div>
+        </dl>
+        <div class="bar" aria-hidden="true"><span id="tp-bar"></span></div>
+      </article>
+      <article class="counter counter-fetch">
+        <h3>Fetch raw, compute locally</h3>
+        <p class="counter-total"><span id="raw-total">0</span> <small>bytes total</small></p>
+        <dl>
+          <div><dt>request ↑</dt><dd id="raw-up">0 B</dd></div>
+          <div><dt>whole dataset ↓</dt><dd id="raw-down">0 B</dd></div>
+        </dl>
+        <div class="bar" aria-hidden="true"><span id="raw-bar"></span></div>
+      </article>
+    </div>
+    <p id="verdict" class="verdict" aria-live="polite"></p>
+    <p class="note">Honest limits: localhost numbers flatter both sides; the win
+    grows with dataset size and shrinks when the result is large. The sandbox is
+    a toy AST interpreter, not production isolation.</p>
+  </section>
+
+  <footer>
+    <p>Try it for real: <code>teleport demo</code> · <code>teleport serve --size 100000</code> ·
+    <code>teleport run my_function.py</code></p>
+  </footer>
+</main>
+<script src="teleport.js"></script>
+</body>
+</html>
