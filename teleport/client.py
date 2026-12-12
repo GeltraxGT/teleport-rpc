@@ -111,6 +111,10 @@ class TeleportClient:
         stats.update(reply.get("stats") or {})
         return RawResult(rows=reply.get("rows") or [], stats=stats)
 
+    def hello(self) -> dict:
+        """Dataset metadata from the HELLO handshake."""
+        return dict(self.server_info)
+
     def stats(self) -> dict:
         """Server-wide stats snapshot."""
         self._io.send({"type": protocol.STATS})
@@ -158,3 +162,7 @@ class TeleportClient:
                 reply.get("code") or "error", reply.get("message") or "server error"
             )
         return reply
+
+
+# Short alias used by bench/CLI adapters.
+Client = TeleportClient
